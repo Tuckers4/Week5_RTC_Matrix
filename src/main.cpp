@@ -46,10 +46,12 @@ char newKey = '\0';
 
 // Define the enum system states
 typedef enum {
-    SYSTEM_MONITOR,   // Normal operation: scanning sensors
-    SYSTEM_ENTER_PIN, // Keypad mode: gathering digits
-    SYSTEM_ALARM      // Alarm mode: buzzer on, waiting for reset
+    SYSTEM_MONITOR, // Normal operation: scanning sensors
+    SYSTEM_ENTER_PASSCODE, // Keypad mode: gathering digits
+    SYSTEM_ALARM // Alarm mode: buzzer on, waiting for reset
 } systemState_t;
+
+systemState_t currentState = SYSTEM_MONITOR;
 
 //initialise stuff used in code
 void init() {
@@ -58,9 +60,7 @@ void init() {
     col3.mode(PullDown);
     col4.mode(PullDown);
     alarmActive = 0;
-    systemState_t currentState = SYSTEM_MONITOR;
 }
-
 
 
 //Function to continuously read and print data from sensor
@@ -99,7 +99,7 @@ void evaluateData(const string &sensorName, PinName pin) {
         //printf("Temp value: %d degrees Celsius \nThreshold value: %d degrees celcius\n", celcius,
         //    thresholdVal); //testing
         if (celcius > thresholdVal) {
-            printf("%s ALARM SOUNDING \n", TEMP_WARNING.c_str()); //testing
+            //printf("%s ALARM SOUNDING \n", TEMP_WARNING.c_str()); //testing
             alarmActive = 1;
         }
     }
@@ -108,7 +108,7 @@ void evaluateData(const string &sensorName, PinName pin) {
         int ppm = sensorVal * 1700; //roughly converts value to ppm
         //printf("gas level: %d ppm \nThreshold value: %d ppm \n", ppm, ppmThreshold); //testing
         if (ppm > ppmThreshold) {
-            printf("%s ALARM SOUNDING \n", GAS_WARNING.c_str());
+            //printf("%s ALARM SOUNDING \n", GAS_WARNING.c_str());//testing
             alarmActive = 1;
         }
     }
@@ -185,7 +185,7 @@ string enterPasscode() {
     char passcodeEntered[5];
     for (int i = 0; i < 4; i++) {
         char key = MatrixKeyPress();
-        printf("*");
+       // printf("*");
         passcodeEntered[i] = key;
     }
     passcodeEntered[4] = '\0';
@@ -198,10 +198,33 @@ int main() {
     while (true) {
         evaluateData(TEMP_NAME, A1);
         evaluateData(GAS_NAME, A2);
+        char enteredChar;
+        string passcode;
 
-        //enter state machine
+        //enter state machine (controls entire systems now)
+        switch (currentState) {
+            case SYSTEM_MONITOR:
+                systemNormal();
+                ThisThread::sleep_for(200ms);
+                if (alarmActive) {
+                    currentState = SYSTEM_ALARM;
+                }
+                break;
+            case SYSTEM_ALARM:
+                printf("SYSTEM ALARM, ENTER DEACTIVATION PASSCODE. \n\n");
+                    currentState = SYSTEM_ENTER_PASSCODE;
 
-
-
+                break;
+            case SYSTEM_ENTER_PASSCODE:
+                passcode = enterPasscode();
+                if (passcode == "1486") {
+                    alarmActive = 0;
+                    buzzerState();
+                    currentState = SYSTEM_MONITOR;
+                } else {
+                    printf("INCORRECT PASSCODE! TRY AGAIN \n");
+                }
+                break;
+        }
     }
 }
