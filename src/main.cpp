@@ -50,45 +50,67 @@ char matrixPressed() {
     }
     for (int row = 0; row < NUM_OF_KEYS; row++) {
         matrixRow[row] = 1;
-        ThisThread::sleep_for(200ms);
+        ThisThread::sleep_for(DEBOUNCE_TIME);
 
         for (int col = 0; col < NUM_OF_KEYS; col++) {
             if (matrixCol[col]) {
                 return matrixPad[row][col];
             }
         }
-        matrixRow[row] = 1;
+        matrixRow[row] = 0;
     }
     return 0;
+    //switch to debounce
 }
 
+    char newKey = '\0';
 //Function to debounce a keypress
 char matrixDebounce() {
     char oldKey = matrixPressed();
-    char newKey = '\0';
     if (oldKey != '\0') {
         ThisThread::sleep_for(DEBOUNCE_TIME);
         newKey = matrixPressed();
         if (newKey == oldKey) {
             return newKey;
+            //swtich to keypress
         }
     }
     //switch back to scanning
     return 0;
 }
 
-
-int main() {
-    init();
-    while (true) {
-        char pressed = matrixDebounce();
-        if (pressed != 0) {
-            printf("\nenter character:\n");
-            printf("%c", pressed);
-            ThisThread::sleep_for(200ms);
-        }
+char matrixKeypress() {
+  char keyPressed = matrixDebounce();
+    if (keyPressed == newKey) {
+        newKey = matrixDebounce();
+        return newKey;
     }
+
+    return '\0';
+    //go back to scanning
 }
+
+        int main() {
+            init();
+            char lastKey = '\0';
+
+            while (true) {
+                char currentKey = matrixDebounce();
+
+                // Only print if a key is pressed AND it's different from the last check
+                // This prevents the "spamming" you saw in your output
+                if (currentKey != '\0' && currentKey != lastKey) {
+                    printf("Key Pressed: %c\r\n", currentKey);
+                    lastKey = currentKey;
+                }
+                else if (currentKey == '\0') {
+                    lastKey = '\0'; // Reset when key is released
+                }
+
+                ThisThread::sleep_for(50ms); // Small loop delay
+            }
+        }
+
 //Function to control the operation of the matrix keypad
 // char readMatrix() {
 //     char keyPressed = '\0';
