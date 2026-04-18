@@ -26,10 +26,6 @@ const string SYSTEM_NORMAL = "ALL SYSTEMS NORMAL";
 constexpr int NUM_OF_KEYS = 4;
 constexpr int DEBOUNCE_TIME = 30;
 
-//Global variables
-bool alarmActive = 0;
-char newKey = '\0';
-
 //communication with board
 UnbufferedSerial uartUsb(USBTX, USBRX, 115200);
 
@@ -44,11 +40,16 @@ char matrixPad[4][4] = {
 DigitalOut matrixRow[4] = {row1, row2, row3, row4};
 DigitalIn matrixCol[4] = {col1, col2, col3, col4};
 
+//Global variables
+bool alarmActive = 0;
+char newKey = '\0';
+
+// Define the enum system states
 typedef enum {
-    MATRIX_DETECTED,
-    MATRIX_DEBOUNCE,
-    MATRIX_KEY_PRESSED
-} matrixState_t;
+    SYSTEM_MONITOR,   // Normal operation: scanning sensors
+    SYSTEM_ENTER_PIN, // Keypad mode: gathering digits
+    SYSTEM_ALARM      // Alarm mode: buzzer on, waiting for reset
+} systemState_t;
 
 //initialise stuff used in code
 void init() {
@@ -56,8 +57,11 @@ void init() {
     col2.mode(PullDown);
     col3.mode(PullDown);
     col4.mode(PullDown);
-    matrixState_t matrixState = MATRIX_DETECTED;
+    alarmActive = 0;
+    systemState_t currentState = SYSTEM_MONITOR;
 }
+
+
 
 //Function to continuously read and print data from sensor
 float readSensor(PinName pin, const string &sensorName) {
@@ -146,25 +150,58 @@ char matrixDebounce() {
     return 0;
 }
 
-int main() {
-    init();
+char matrixInput() {
     char lastKey = '\0';
-
     while (true) {
-        /*char currentKey = matrixDebounce();
-
+        char currentKey = matrixDebounce();
         if (currentKey != '\0' && currentKey != lastKey) {
             printf("Key Pressed: %c\r\n", currentKey);
             lastKey = currentKey;
         } else if (currentKey == '\0') {
             lastKey = '\0';
         }
-        ThisThread::sleep_for(50ms);*/
+        ThisThread::sleep_for(50ms);
+    }
+}
 
-        alarmActive = 0;
+//Function that waits for a key to be pressed then outputs the key
+char MatrixKeyPress() {
+    char key = '\0';
+    while (true) {
+        key = matrixDebounce();
+        if (key != '\0') {
+            while (matrixDebounce() != '\0') {
+                ThisThread::sleep_for(DEBOUNCE_TIME);
+            }
+            return key;
+        }
+        ThisThread::sleep_for(DEBOUNCE_TIME);
+    }
+}
+
+//Function to take a passcode as an input
+string enterPasscode() {
+    printf("Please enter your 4-digit passcode:\n");
+    char passcodeEntered[5];
+    for (int i = 0; i < 4; i++) {
+        char key = MatrixKeyPress();
+        printf("*");
+        passcodeEntered[i] = key;
+    }
+    passcodeEntered[4] = '\0';
+    printf("\nCode entered: %s\n", passcodeEntered);
+    return passcodeEntered;
+}
+
+int main() {
+    init();
+    while (true) {
         evaluateData(TEMP_NAME, A1);
-        evaluateData(GAS_NAME,A2);
-        systemNormal();
-        ThisThread::sleep_for(3000ms);
+        evaluateData(GAS_NAME, A2);
+
+        //enter state machine
+
+
+
     }
 }
