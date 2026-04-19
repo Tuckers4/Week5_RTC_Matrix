@@ -43,6 +43,7 @@ DigitalIn matrixCol[4] = {col1, col2, col3, col4};
 //Global variables
 bool alarmActive = 0;
 char newKey = '\0';
+float potValOld;
 
 // Define the enum system states
 typedef enum {
@@ -66,7 +67,8 @@ void init() {
 //Function to continuously read and print data from sensor
 float readSensor(PinName pin, const string &sensorName) {
     AnalogIn sensor(pin);
-    sensor.read(); //allaows internal cap. to discharge before reading stopps bleeding problem from pot to sensor value, doesnt really work...will problably be fine once external power source is used
+    sensor.read();
+    //allaows internal cap. to discharge before reading stopps bleeding problem from pot to sensor value, doesnt really work...will problably be fine once external power source is used
     ThisThread::sleep_for(10ms); //try lrt capacitor settle nice easy bleeding fix
     float sensorVal = sensor.read();
     //printf("%s raw sensor value: %f \n", sensorName.c_str(), sensorVal); //only used to test functionality
@@ -87,9 +89,15 @@ float mapPot(float potVal, float maxVal, float minVal) {
 
 //function to set new threshold ranges using potentiometer
 void updateThresholds() {
-    float potVal = pot.read();
-    float tempThreshold = mapPot(potVal, 37.0, 25.0);
-    float gasThreshold = mapPot(potVal, 800.0, 0.0);
+
+    ThisThread::sleep_for(10ms);
+    float potValCurrent = pot.read();
+    if (abs(potValCurrent - potValOld) > 0.02f) { //+-0.2 is 2% change, should be greater than any ADC fluctuations
+    float tempThreshold = mapPot(potValCurrent, 37.0, 25.0);
+    float gasThreshold = mapPot(potValCurrent, 800.0, 0.0);
+        printf("\nNew threshold levels:\nTemp: %0.f degrees\nGas: %0.f PPM\n", tempThreshold, gasThreshold);
+    }
+
 }
 
 
@@ -98,23 +106,22 @@ void buzzerState() {
     buzzer = alarmActive;
 }
 
-//function to print 'all clear' if no alarms are active
-void systemNormal() {
-    if (alarmActive == 0) {
-        printf("%s \n", SYSTEM_NORMAL.c_str());
-    }
-}
+// //function to print 'all clear' if no alarms are active
+// void systemNormal() {
+//     if (alarmActive == 0) {
+//         printf("%s \n", SYSTEM_NORMAL.c_str());
+//     }
+// }
 
 //Function to evaluate sensor data
 void evaluateData(const string &sensorName, PinName pin) {
-
     float potVal = pot.read();
     float sensorVal = readSensor(pin, sensorName);
     if (sensorName == TEMP_NAME) {
         float currentTemp = sensorVal * 330.0f; //converts sensor value to degrees Celsius
-       float thresholdTemp = mapPot(potVal, 37.0, 25.0);
-        printf("Temp value: %.0f degrees Celsius \nThreshold value: %.0f degrees celcius\n", currentTemp,
-            thresholdTemp); //testing
+        float thresholdTemp = mapPot(potVal, 37.0, 25.0);
+        // printf("Temp value: %.0f degrees Celsius \nThreshold value: %.0f degrees celcius\n", currentTemp,
+        // thresholdTemp); //testing
         if (currentTemp > thresholdTemp) {
             //printf("%s ALARM SOUNDING \n", TEMP_WARNING.c_str()); //testing
             alarmActive = 1;
@@ -122,8 +129,8 @@ void evaluateData(const string &sensorName, PinName pin) {
     }
     if (sensorName == GAS_NAME) {
         float currentGasLevel = sensorVal * 1700.0f; //roughly converts to ppm
-float thresholdGas = mapPot(potVal, 800.0f, 0.0f);
-        printf("gas level: %.0f ppm \nThreshold value: %.0f ppm \n", currentGasLevel, thresholdGas); //testing
+        float thresholdGas = mapPot(potVal, 800.0f, 0.0f);
+        //printf("gas level: %.0f ppm \nThreshold value: %.0f ppm \n", currentGasLevel, thresholdGas); //testing
         if (currentGasLevel > thresholdGas) {
             //printf("%s ALARM SOUNDING \n", GAS_WARNING.c_str());//testing
             alarmActive = 1;
@@ -202,7 +209,7 @@ string enterPasscode() {
     char passcodeEntered[5];
     for (int i = 0; i < 4; i++) {
         char key = MatrixKeyPress();
-       // printf("*");
+        // printf("*");
         passcodeEntered[i] = key;
     }
     passcodeEntered[4] = '\0';
@@ -213,16 +220,18 @@ string enterPasscode() {
 int main() {
     init();
     while (true) {
+        updateThresholds();
         evaluateData(TEMP_NAME, A1);
         evaluateData(GAS_NAME, A2);
-        ThisThread::sleep_for(2000ms);
+        // ThisThread::sleep_for(2000ms);
         char enteredChar;
         string passcode;
+        potValOld = pot.read();
 
         //enter state machine (controls entire systems now)
         switch (currentState) {
             case SYSTEM_MONITOR:
-                systemNormal();
+                // systemNormal();
                 ThisThread::sleep_for(200ms);
                 if (alarmActive) {
                     currentState = SYSTEM_ALARM;
@@ -230,7 +239,7 @@ int main() {
                 break;
             case SYSTEM_ALARM:
                 printf("SYSTEM ALARM, ENTER DEACTIVATION PASSCODE. \n\n");
-                    currentState = SYSTEM_ENTER_PASSCODE;
+                currentState = SYSTEM_ENTER_PASSCODE;
 
                 break;
             case SYSTEM_ENTER_PASSCODE:
