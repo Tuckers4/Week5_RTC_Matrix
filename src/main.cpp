@@ -67,22 +67,31 @@ void init() {
 float readSensor(PinName pin, const string &sensorName) {
     AnalogIn sensor(pin);
     sensor.read(); //allaows internal cap. to discharge before reading stopps bleeding problem from pot to sensor value, doesnt really work...will problably be fine once external power source is used
+    ThisThread::sleep_for(10ms); //try lrt capacitor settle nice easy bleeding fix
     float sensorVal = sensor.read();
     //printf("%s raw sensor value: %f \n", sensorName.c_str(), sensorVal); //only used to test functionality
     return sensorVal;
 }
 
-//Function to set the threshold of a sensor
-float threshold(const string &sensorName) {
-    int SensorThreshold = readSensor(A0, POT_NAME) * 100;
-    //printf("%s sensor threshold: %d \n", sensorName.c_str(), SensorThreshold); //testing
-    return SensorThreshold;
-}
+// //Function to set the threshold of a sensor -- note may no lnger be needed
+// float threshold(const string &sensorName) {
+//     int SensorThreshold = readSensor(A0, POT_NAME) * 100;
+//     //printf("%s sensor threshold: %d \n", sensorName.c_str(), SensorThreshold); //testing
+//     return SensorThreshold;
+// }
 
 //Function to map the potentiometer to an acceptable threshold range
 float mapPot(float potVal, float maxVal, float minVal) {
     return potVal * (maxVal - minVal) + minVal; //actually need float values now as want decimals for temp sensor
 }
+
+//function to set new threshold ranges using potentiometer
+void updateThresholds() {
+    float potVal = pot.read();
+    float tempThreshold = mapPot(potVal, 37.0, 25.0);
+    float gasThreshold = mapPot(potVal, 800.0, 0.0);
+}
+
 
 //function to control the buzzer
 void buzzerState() {
@@ -98,23 +107,24 @@ void systemNormal() {
 
 //Function to evaluate sensor data
 void evaluateData(const string &sensorName, PinName pin) {
-    int thresholdVal = threshold(sensorName);
+
+    float potVal = pot.read();
     float sensorVal = readSensor(pin, sensorName);
     if (sensorName == TEMP_NAME) {
-
-        int celcius = sensorVal * 330; //converts sensor value to degrees Celsius
-        printf("Temp value: %d degrees Celsius \nThreshold value: %d degrees celcius\n", celcius,
-            thresholdVal); //testing
-        if (celcius > thresholdVal) {
+        float currentTemp = sensorVal * 330.0f; //converts sensor value to degrees Celsius
+       float thresholdTemp = mapPot(potVal, 37.0, 25.0);
+        printf("Temp value: %.0f degrees Celsius \nThreshold value: %.0f degrees celcius\n", currentTemp,
+            thresholdTemp); //testing
+        if (currentTemp > thresholdTemp) {
             //printf("%s ALARM SOUNDING \n", TEMP_WARNING.c_str()); //testing
             alarmActive = 1;
         }
     }
     if (sensorName == GAS_NAME) {
-        int ppmThreshold = thresholdVal * 8;
-        int ppm = sensorVal * 1700; //roughly converts value to ppm
-        printf("gas level: %d ppm \nThreshold value: %d ppm \n", ppm, ppmThreshold); //testing
-        if (ppm > ppmThreshold) {
+        float currentGasLevel = sensorVal * 1700.0f; //roughly converts to ppm
+float thresholdGas = mapPot(potVal, 800.0f, 0.0f);
+        printf("gas level: %.0f ppm \nThreshold value: %.0f ppm \n", currentGasLevel, thresholdGas); //testing
+        if (currentGasLevel > thresholdGas) {
             //printf("%s ALARM SOUNDING \n", GAS_WARNING.c_str());//testing
             alarmActive = 1;
         }
@@ -209,30 +219,30 @@ int main() {
         char enteredChar;
         string passcode;
 
-        // //enter state machine (controls entire systems now)
-        // switch (currentState) {
-        //     case SYSTEM_MONITOR:
-        //         systemNormal();
-        //         ThisThread::sleep_for(200ms);
-        //         if (alarmActive) {
-        //             currentState = SYSTEM_ALARM;
-        //         }
-        //         break;
-        //     case SYSTEM_ALARM:
-        //         printf("SYSTEM ALARM, ENTER DEACTIVATION PASSCODE. \n\n");
-        //             currentState = SYSTEM_ENTER_PASSCODE;
-        //
-        //         break;
-        //     case SYSTEM_ENTER_PASSCODE:
-        //         passcode = enterPasscode();
-        //         if (passcode == "1486") {
-        //             alarmActive = 0;
-        //             buzzerState();
-        //             currentState = SYSTEM_MONITOR;
-        //         } else {
-        //             printf("INCORRECT PASSCODE! TRY AGAIN \n");
-        //         }
-        //         break;
-        // }
+        //enter state machine (controls entire systems now)
+        switch (currentState) {
+            case SYSTEM_MONITOR:
+                systemNormal();
+                ThisThread::sleep_for(200ms);
+                if (alarmActive) {
+                    currentState = SYSTEM_ALARM;
+                }
+                break;
+            case SYSTEM_ALARM:
+                printf("SYSTEM ALARM, ENTER DEACTIVATION PASSCODE. \n\n");
+                    currentState = SYSTEM_ENTER_PASSCODE;
+
+                break;
+            case SYSTEM_ENTER_PASSCODE:
+                passcode = enterPasscode();
+                if (passcode == "1486") {
+                    alarmActive = 0;
+                    buzzerState();
+                    currentState = SYSTEM_MONITOR;
+                } else {
+                    printf("INCORRECT PASSCODE! TRY AGAIN \n");
+                }
+                break;
+        }
     }
 }
