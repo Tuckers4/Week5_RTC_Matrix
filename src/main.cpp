@@ -1,4 +1,6 @@
 #include "mbed.h"
+#include "deque"
+#include "string"
 
 //Initialise pins
 DigitalIn col1(PB_12);
@@ -21,6 +23,7 @@ const string GAS_NAME = "GAS";
 const string TEMP_WARNING = "TEMPERATURE WARNING";
 const string GAS_WARNING = "GAS WARNING";
 const string SYSTEM_NORMAL = "ALL SYSTEMS NORMAL";
+constexpr int MAX_LOGS = 5;
 
 //constants
 constexpr int NUM_OF_KEYS = 4;
@@ -28,28 +31,28 @@ constexpr int DEBOUNCE_TIME = 30;
 
 //RTC config
 void RTCConfig() {
-        struct tm t;
-        printf("\nENTER CURRENT YEAR: YYYY\n");
-        scanf("%d", &t.tm_year);
-        printf("ENTER CURRENT MONTH: MM\n");
-        scanf("%d", &t.tm_mon);
-        printf("ENTER CURRENT DAY: DD\n");
-        scanf("%d", &t.tm_mday);
-        printf("ENTER CURRENT HOUR: HH\n");
-        scanf("%d", &t.tm_hour);
-        printf("ENTER CURRENT MINUTE: MM\n");
-        scanf("%d", &t.tm_min);
-        printf("ENTER CURRENT SECOND: SS\n");
-        scanf("%d", &t.tm_sec);
+    struct tm t;
+    printf("\nENTER CURRENT YEAR: YYYY\n");
+    scanf("%d", &t.tm_year);
+    printf("ENTER CURRENT MONTH: MM\n");
+    scanf("%d", &t.tm_mon);
+    printf("ENTER CURRENT DAY: DD\n");
+    scanf("%d", &t.tm_mday);
+    printf("ENTER CURRENT HOUR: HH\n");
+    scanf("%d", &t.tm_hour);
+    printf("ENTER CURRENT MINUTE: MM\n");
+    scanf("%d", &t.tm_min);
+    printf("ENTER CURRENT SECOND: SS\n");
+    scanf("%d", &t.tm_sec);
 
-        // adjust because time is weird in C
-        t.tm_year = t.tm_year - 1900;
-        t.tm_mon = t.tm_mon - 1;
+    // adjust because time is weird in C
+    t.tm_year = t.tm_year - 1900;
+    t.tm_mon = t.tm_mon - 1;
 
-        set_time(mktime(&t));
+    set_time(mktime(&t));
 
-        time_t seconds = time(NULL);
-        printf("TIME SET: %s", ctime(&seconds));
+    time_t seconds = time(NULL);
+    printf("TIME SET: %s", ctime(&seconds));
 }
 
 //communication with board
@@ -68,6 +71,8 @@ DigitalIn matrixCol[4] = {col1, col2, col3, col4};
 
 //Global variables
 bool alarmActive = 0;
+bool tempAlarmActive = 0;
+bool gasAlarmActive = 0;
 char newKey = '\0';
 float potValOld;
 
@@ -79,6 +84,15 @@ typedef enum {
 } systemState_t;
 
 systemState_t currentState = SYSTEM_MONITOR;
+
+//struct to define info to be stored in logs
+typedef struct {
+    string alarmType;
+    time_t alarmTime;
+} logEvent_t;
+
+//deque to manage log events
+deque<logEvent_t> logEvents;
 
 //initialise stuff used in code
 void init() {
@@ -136,6 +150,7 @@ void evaluateData(const string &sensorName, PinName pin) {
         if (currentTemp > thresholdTemp) {
             //printf("%s ALARM SOUNDING \n", TEMP_WARNING.c_str()); //testing
             alarmActive = 1;
+            tempAlarmActive = 1;
         }
     }
     if (sensorName == GAS_NAME) {
@@ -145,6 +160,7 @@ void evaluateData(const string &sensorName, PinName pin) {
         if (currentGasLevel > thresholdGas) {
             //printf("%s ALARM SOUNDING \n", GAS_WARNING.c_str());//testing
             alarmActive = 1;
+            gasAlarmActive = 1;
         }
     }
     buzzerState();
@@ -228,15 +244,30 @@ string enterPasscode() {
     return passcodeEntered;
 }
 
+
 //Function to log the most recent 5 alarms
 void logAlarms() {
+    time_t rawTime;
+    time(&rawTime);
+    // const tm *currentTime = localtime(&rawTime); //testing
+    // // printf("Current local time and date: %s", asctime(currentTime)); //testing
+    if (gasAlarmActive) {
+        logEvent_t newEvent = {GAS_WARNING, time(NULL)};
+        logEvents.push_front(newEvent); //ensures newest event is top of list
+    }
+    if (tempAlarmActive) {
+        logEvent_t newEvent = {TEMP_WARNING, time(NULL)};
+        logEvents.push_front(newEvent);
+    }
+    if (logEvents.size() > MAX_LOGS) {
+        logEvents.pop_back();
+    }
 }
 
 int main() {
     init();
     currentState = SYSTEM_MONITOR;
     while (true) {
-        char enteredChar;//cant remember why this is here
         string passcode;
         potValOld = pot.read();
         updateThresholds();
@@ -249,10 +280,14 @@ int main() {
                 if (alarmActive) {
                     currentState = SYSTEM_ALARM;
                 }
+                if (matrixDebounce() == '#') {
+                    //print event log
+                }
 
                 break;
             case SYSTEM_ALARM:
-                printf("SYSTEM ALARM, ENTER DEACTIVATION PASSCODE: \n\n");
+                printf("\nSYSTEM ALARM, ENTER DEACTIVATION PASSCODE: \n");
+                logAlarms();
                 currentState = SYSTEM_ENTER_PASSCODE;
 
                 break;
@@ -261,10 +296,12 @@ int main() {
                 if (passcode == "1486") {
                     printf("\nCORRECT CODE ENTERED, ALARMS DISABLED.\n");
                     alarmActive = 0;
+                    tempAlarmActive = 0;
+                    gasAlarmActive = 0;
                     buzzerState();
                     currentState = SYSTEM_MONITOR;
                 } else {
-                    printf("INCORRECT PASSCODE! TRY AGAIN \n");
+                    printf("\nINCORRECT PASSCODE! TRY AGAIN \n");
                     passcode = '\0';
                 }
                 break;
