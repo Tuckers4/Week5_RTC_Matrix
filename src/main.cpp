@@ -76,14 +76,14 @@ bool gasAlarmActive = 0;
 char newKey = '\0';
 float potValOld;
 
-// Define the enum system states
+// Define the enum system states (to control entire code in main loop)
 typedef enum {
-    SYSTEM_MONITOR, // Normal operation: scanning sensors
-    SYSTEM_ENTER_PASSCODE, // Keypad mode: gathering digits
-    SYSTEM_ALARM // Alarm mode: buzzer on, waiting for reset
+    STM_MONITOR,
+    STM_ENTR_PASSCODE,
+    STM_ALARM
 } systemState_t;
 
-systemState_t currentState = SYSTEM_MONITOR;
+systemState_t currentState = STM_MONITOR;
 
 //struct to define info to be stored in logs
 typedef struct {
@@ -244,29 +244,39 @@ string enterPasscode() {
     return passcodeEntered;
 }
 
-
 //Function to log the most recent 5 alarms
 void logAlarms() {
     time_t rawTime;
     time(&rawTime);
-    // const tm *currentTime = localtime(&rawTime); //testing
-    // // printf("Current local time and date: %s", asctime(currentTime)); //testing
+    logEvent_t newEvent;
+    string alarmType;
     if (gasAlarmActive) {
-        logEvent_t newEvent = {GAS_WARNING, time(NULL)};
+        alarmType = GAS_WARNING;
+        newEvent = {GAS_WARNING, time(NULL)};
         logEvents.push_front(newEvent); //ensures newest event is top of list
     }
     if (tempAlarmActive) {
-        logEvent_t newEvent = {TEMP_WARNING, time(NULL)};
+        alarmType = TEMP_WARNING;
+        newEvent = {TEMP_WARNING, time(NULL)};
         logEvents.push_front(newEvent);
     }
     if (logEvents.size() > MAX_LOGS) {
-        logEvents.pop_back();
+        logEvents.pop_back(); //'pop' oldest event off the list like it
+    }
+    //printf("\n%s\nTime and date: %s\n",alarmType.c_str(), ctime(&newEvent.alarmTime)); //testing
+}
+
+//Function to print log list -- when # is pressed
+void printEventLogs(deque<logEvent_t> printLog) {
+    printf("\nAlarm log:\n");
+    for (const auto &printLog: printLog) {
+        printf("\n%s\nTime and date: %s\n", printLog.alarmType.c_str(), ctime(&printLog.alarmTime));
     }
 }
 
 int main() {
     init();
-    currentState = SYSTEM_MONITOR;
+    currentState = STM_MONITOR;
     while (true) {
         string passcode;
         potValOld = pot.read();
@@ -276,22 +286,22 @@ int main() {
 
         //enter state machine (controls entire systems now)
         switch (currentState) {
-            case SYSTEM_MONITOR:
+            case STM_MONITOR:
                 if (alarmActive) {
-                    currentState = SYSTEM_ALARM;
+                    currentState = STM_ALARM;
                 }
                 if (matrixDebounce() == '#') {
-                    //print event log
+                    printEventLogs(logEvents);
                 }
 
                 break;
-            case SYSTEM_ALARM:
+            case STM_ALARM:
                 printf("\nSYSTEM ALARM, ENTER DEACTIVATION PASSCODE: \n");
                 logAlarms();
-                currentState = SYSTEM_ENTER_PASSCODE;
+                currentState = STM_ENTR_PASSCODE;
 
                 break;
-            case SYSTEM_ENTER_PASSCODE:
+            case STM_ENTR_PASSCODE:
                 passcode = enterPasscode();
                 if (passcode == "1486") {
                     printf("\nCORRECT CODE ENTERED, ALARMS DISABLED.\n");
@@ -299,7 +309,7 @@ int main() {
                     tempAlarmActive = 0;
                     gasAlarmActive = 0;
                     buzzerState();
-                    currentState = SYSTEM_MONITOR;
+                    currentState = STM_MONITOR;
                 } else {
                     printf("\nINCORRECT PASSCODE! TRY AGAIN \n");
                     passcode = '\0';
