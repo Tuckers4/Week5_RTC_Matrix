@@ -88,7 +88,7 @@ systemState_t currentState = STM_MONITOR;
 //struct to define info to be stored in logs
 typedef struct {
     string alarmType;
-    time_t alarmTime;
+    time_t alarmTime{};
 } logEvent_t;
 
 //deque to manage log events
@@ -199,20 +199,6 @@ char matrixDebounce() {
     }
     //switch back to scanning
     return 0;
-}
-
-char matrixInput() {
-    char lastKey = '\0';
-    while (true) {
-        char currentKey = matrixDebounce();
-        if (currentKey != '\0' && currentKey != lastKey) {
-            printf("Key Pressed: %c\r\n", currentKey);
-            lastKey = currentKey;
-        } else if (currentKey == '\0') {
-            lastKey = '\0';
-        }
-        ThisThread::sleep_for(DEBOUNCE_TIME);
-    }
 }
 
 //Function that waits for a key to be pressed then outputs the key
